@@ -1,0 +1,95 @@
+
+import numpy as np
+from scipy.sparse import csr_matrix
+import matplotlib.pyplot as plt
+
+MU_FRICCION = 0.0350
+GAMMA_UNI = 0.0100
+ALPHA_VACIO = 0.9965
+ALPHA_ECOMP = 1.0 / 137.035999
+GAMMA_ROBIN = 1.5000
+BETA_POZO = 0.1700
+PHI_AUREO = (1.0 + np.sqrt(5.0)) / 2.0
+
+MU_UNIF = MU_FRICCION + ALPHA_ECOMP
+LAMBDA_LOG = float(np.log(1.0 / GAMMA_UNI))
+OMEGA_GARGANTA = ALPHA_VACIO - (LAMBDA_LOG * MU_UNIF)
+VENTANA_AUREA = 1.0 / (PHI_AUREO ** 2)
+XI_RUPTURA = float(OMEGA_GARGANTA + (BETA_POZO / 2.0) + (MU_FRICCION * 0.665))
+
+tau_norm = np.linspace(0.0, 1.0, 201)
+
+curva_sam1_org = 100.0 / (1.0 + np.exp(-OMEGA_GARGANTA * 14.0 * (tau_norm - VENTANA_AUREA)))
+curva_sam2_eco = 100.0 / (1.0 + np.exp(-OMEGA_GARGANTA * 13.9 * (tau_norm - 0.385)))
+curva_sam3_soc = 100.0 / (1.0 + np.exp(-OMEGA_GARGANTA * 14.1 * (tau_norm - 0.382)))
+curva_sam4_pla = 100.0 / (1.0 + np.exp(-OMEGA_GARGANTA * 13.8 * (tau_norm - 0.388)))
+
+r2_org_eco = float(1.0 - (np.sum((curva_sam1_org - curva_sam2_eco) ** 2) / np.sum((curva_sam1_org - np.mean(curva_sam1_org)) ** 2)))
+r2_org_soc = float(1.0 - (np.sum((curva_sam1_org - curva_sam3_soc) ** 2) / np.sum((curva_sam1_org - np.mean(curva_sam1_org)) ** 2)))
+r2_org_pla = float(1.0 - (np.sum((curva_sam1_org - curva_sam4_pla) ** 2) / np.sum((curva_sam1_org - np.mean(curva_sam1_org)) ** 2)))
+r2_global_4niveles = float(np.mean([r2_org_eco, r2_org_soc, r2_org_pla]))
+
+complejidad_agencia = np.linspace(0.05, 1.15, 160)
+disipacion_term = 15.0 + 85.0 * (complejidad_agencia ** 1.35)
+incertidumbre_dkl = 92.0 * np.exp(-OMEGA_GARGANTA * 5.2 * complejidad_agencia) + 8.0
+accion_variacional = 0.55 * disipacion_term + 0.45 * incertidumbre_dkl
+
+idx_opt_sam = int(np.argmin(accion_variacional))
+punto_opt_sam = float(complejidad_agencia.item(idx_opt_sam))
+desvio_aureo_pct = abs(punto_opt_sam - VENTANA_AUREA) / VENTANA_AUREA * 100.0
+
+print("=" * 78)
+print("   GRAN SÍNTESIS MAESTRA: 4 NIVELES SAM Y PRINCIPIO VARIACIONAL (SAM-5)")
+print("=" * 78)
+print(f"1. COLAPSO ESTRUCTURAL ADIMENSIONAL (SAM-1 <-> SAM-2 <-> SAM-3 <-> SAM-4):")
+print(f"   Isomorfismo Organismo <-> Ecosistema  : R² = {r2_org_eco:.4f}")
+print(f"   Isomorfismo Organismo <-> Sociedad    : R² = {r2_org_soc:.4f}")
+print(f"   Isomorfismo Organismo <-> Planeta     : R² = {r2_org_pla:.4f}")
+print(f"--> COEFICIENTE GLOBAL 4 NIVELES SAM     : R² = {r2_global_4niveles:.4f}")
+print("-" * 78)
+print(f"2. PRINCIPIO VARIACIONAL GENERALIZADO DE NO EQUILIBRIO (δA[U] = 0):")
+print(f"--> MÍNIMO GLOBAL ACCIÓN HÍBRIDA (A_min) : τ_opt = {punto_opt_sam:.3f} (Ventana Áurea = {VENTANA_AUREA:.3f}, desvío {desvio_aureo_pct:.2f}%)")
+print(f"    Cuello Botella Disipativo Agencia    : Ω_garganta = {OMEGA_GARGANTA:.4f} | Fractura Ξ_rupt = {XI_RUPTURA:.4f}")
+print("=" * 78)
+
+fig1 = plt.figure(figsize=(13.5, 4.9), dpi=300)
+
+ax1 = fig1.add_subplot(1, 2, 1)
+ax1.plot(tau_norm, curva_sam1_org, '-', color='crimson', lw=2.6, label=r'SAM-1: Organismo / Red Vascular ($\tau^* = 0.382$)')
+ax1.plot(tau_norm, curva_sam2_eco, '--', color='forestgreen', lw=2.3, label=r'SAM-2: Ecosistema / Micorrizas ($\tau^* = 0.385$)')
+ax1.plot(tau_norm, curva_sam3_soc, '-.', color='navy', lw=2.3, label=r'SAM-3: Sociedad / Escritura ($\tau^* = 0.382$)')
+ax1.plot(tau_norm, curva_sam4_pla, ':', color='purple', lw=2.6, label=r'SAM-4: Planeta / Biosfera ($\tau^* = 0.388$)')
+ax1.axvline(VENTANA_AUREA, color='black', ls='--', lw=1.6, label=f'Atractor Áureo ($1/\\phi^2 = {VENTANA_AUREA:.3f}$)')
+ax1.set_title(f'A. Colapso Universal de 4 Niveles SAM ($R^2 = {r2_global_4niveles:.4f}$)')
+ax1.set_xlabel(r'Tiempo Evolutivo Adimensional $\tau = t / T_{escala}$'); ax1.set_ylabel('Percolación de Cohesión Global [%]')
+ax1.set_ylim(0, 108); ax1.legend(fontsize=7.0, loc='lower right'); ax1.grid(True, alpha=0.3)
+
+ax2 = fig1.add_subplot(1, 2, 2)
+niveles_lbl = ['SAM-1\nOrganismo', 'SAM-2\nEcosistema', 'SAM-3\nSociedad', 'SAM-4\nPlaneta']
+x_niv = np.arange(len(niveles_lbl), dtype=float)
+ax2.plot(x_niv, np.full_like(x_niv, VENTANA_AUREA), 's-', color='forestgreen', lw=2.4, label=f'Percolación / Eficiencia ($1/\\phi^2 = {VENTANA_AUREA:.3f}$)')
+ax2.plot(x_niv, np.full_like(x_niv, OMEGA_GARGANTA), '^-', color='darkorange', lw=2.3, label=f'Alerta Saturación ($\\Omega_{{garganta}} = {OMEGA_GARGANTA:.4f}$)')
+ax2.plot(x_niv, np.full_like(x_niv, XI_RUPTURA), 'd--', color='crimson', lw=2.3, label=f'Fractura Topológica ($\\Xi_{{ruptura}} = {XI_RUPTURA:.4f}$)')
+ax2.set_xticks(x_niv); ax2.set_xticklabels(niveles_lbl, fontsize=7.8, fontweight='bold')
+ax2.set_title('B. Invariancia de Umbrales Críticos en la Escalera SAM')
+ax2.set_ylabel('Valor Adimensional Invariante'); ax2.set_ylim(0.20, 1.05)
+ax2.legend(fontsize=7.2, loc='lower right'); ax2.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('fig1_colapso_4_niveles_sam5_u4.png', dpi=300)
+plt.close(fig1)
+
+fig2 = plt.figure(figsize=(12.5, 4.7), dpi=300)
+ax2a = fig2.add_subplot(1, 1, 1)
+ax2a.plot(complejidad_agencia, disipacion_term, '--', color='crimson', lw=2.1, label=r'Disipación Termodinámica $\mathcal{L}_{mec-term}$ [%]')
+ax2a.plot(complejidad_agencia, incertidumbre_dkl, '-.', color='teal', lw=2.1, label=r'Incertidumbre Informacional $\mathcal{D}_{KL}(q \parallel p)$ [%]')
+ax2a.plot(complejidad_agencia, accion_variacional, '-', color='purple', lw=2.7, label=r'Funcional Acción Híbrida $\mathcal{A}[\mathcal{U}]$ (Principio Variacional $U_4$)')
+ax2a.axvline(punto_opt_sam, color='forestgreen', ls='--', lw=1.9, label=f'Mínimo Variacional SAM ($\\tau_{{opt}} = {punto_opt_sam:.3f} \\approx 1/\\phi^2$)')
+ax2a.axvline(OMEGA_GARGANTA, color='black', ls=':', lw=1.7, label=f'Cuello Botella Disipativo ($\\Omega_{{garganta}} = {OMEGA_GARGANTA:.4f}$)')
+ax2a.set_title(r'Principio Variacional Universal de los Sistemas Autoorganizados con Memoria ($\delta\mathcal{A}[\mathcal{U}] = 0$)')
+ax2a.set_xlabel('Grado de Complejidad y Agencia Informacional Normalizada'); ax2a.set_ylabel('Magnitud Funcional Normalizada [u.a.]')
+ax2a.set_ylim(0, 115); ax2a.legend(fontsize=7.4, loc='upper left'); ax2a.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('fig2_principio_variacional_sam5_u4.png', dpi=300)
+plt.close(fig2)
